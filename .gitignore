@@ -6,3 +6,5 @@ results/
 prices/
 .DS_Store
 .pytest_cache/
+site/data/
+prices_cache/

@@ -2,7 +2,7 @@
 Command-line DCA backtester.
 
 Examples
-  python cli.py                                   # default 9 tickers, all schedules, fresh prices
+  python cli.py                                   # tickers.txt, all schedules, fresh prices
   python cli.py --tickers SPY,QQQ,VOO --start 2010-01-01
   python cli.py --days 1-31 --multi "3+23; 1+15" --weekly Mon,Fri --no-biweekly --no-daily
   python cli.py --report "Monthly day 23" --report-start 2000-03-03
@@ -30,7 +30,7 @@ def _weekdays(text: str) -> list[str]:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="DCA timing backtest: best day, frequency and ticker ranking.")
-    ap.add_argument("--tickers", default=DEFAULT_TICKERS, help="comma-separated Yahoo tickers")
+    ap.add_argument("--tickers", default=None, help="comma-separated Yahoo tickers (default: tickers.txt)")
     ap.add_argument("--start", default="2000-01-01", help="first date of price history")
     ap.add_argument("--end", default=None, help="last date (default: latest close)")
     ap.add_argument("--monthly", type=float, default=100.0, help="$ per month (all schedules get the same yearly total)")
@@ -52,6 +52,9 @@ def main(argv=None):
     ap.add_argument("--out", default="results", help="folder for result CSVs")
     a = ap.parse_args(argv)
 
+    if a.tickers is None:
+        tf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tickers.txt")
+        a.tickers = (",".join(l.split("#", 1)[0] for l in open(tf)) if os.path.exists(tf) else DEFAULT_TICKERS)
     tickers = parse_tickers(a.tickers)
     if a.prices_dir:
         prices, failed = load_csv_dir(a.prices_dir, tickers, a.start, a.end)

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DCA Backtester</title>
+<meta name="description" content="Find the best day, weekday and frequency for dollar-cost averaging, and rank tickers by ROI.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/chart.umd.js" defer></script>
+<script src="engine.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>📈 DCA Backtester</h1>
+    <p class="muted" id="data-status">Loading prices…</p>
+  </div>
+  <button id="toggle-settings" class="ghost only-narrow" aria-expanded="false">⚙ Settings</button>
+</header>
+
+<div class="layout">
+  <aside id="settings" class="panel">
+    <form id="form" autocomplete="off" novalidate>
+      <fieldset>
+        <legend>Tickers</legend>
+        <div id="tickers" class="chips"></div>
+        <p class="hint">To add or remove tickers, edit <code>tickers.txt</code> in the GitHub repo. The site rebuilds in a few minutes.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Amount</legend>
+        <div class="row2">
+          <label>$ per month<input type="number" id="monthly" min="1" step="any"></label>
+          <label>Your day of month<input type="number" id="yourDay" min="1" max="31"></label>
+        </div>
+        <p class="hint">Every schedule invests the same amount per year, so frequencies compare fairly.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Schedules to test</legend>
+        <label>Monthly days<input type="text" id="days" placeholder="1-31 or 3,23 or 1-5,20-25"></label>
+        <label class="check"><input type="checkbox" id="last"> Last trading day of the month</label>
+        <label>Split-month<input type="text" id="multi" placeholder="3+23; 1+15"></label>
+        <div class="sub">Weekly on</div><div id="weekly" class="chips"></div>
+        <div class="sub">Every 2 weeks on</div><div id="biweekly" class="chips"></div>
+        <label class="check"><input type="checkbox" id="daily"> Daily</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Windows</legend>
+        <div class="sub">Trailing periods (ending at the latest close)</div>
+        <div id="trailing" class="chips"></div>
+        <label class="check"><input type="checkbox" id="sinceOn"> Also from <input type="date" id="since" class="inline"></label>
+        <div class="sub">Rolling window lengths (years)</div>
+        <div id="rolling" class="chips"></div>
+        <label>Days between rolling starts<input type="number" id="step" min="7" max="90"></label>
+        <p class="hint">Rolling windows start every N days across the whole history, so no single start or end date decides the result.</p>
+      </fieldset>
+
+      <div class="actions">
+        <button type="submit" id="run" class="primary">Run backtest</button>
+        <button type="button" id="reset" class="ghost">Reset</button>
+      </div>
+      <div id="progress" class="progress" hidden><div></div><span></span></div>
+    </form>
+  </aside>
+
+  <main>
+    <section id="summary" class="panel" hidden>
+      <div class="row-between">
+        <h2>Summary</h2>
+        <div id="sum-window" class="seg" role="tablist" aria-label="Rolling window length"></div>
+      </div>
+      <div class="cards">
+        <div class="card"><div class="lab">Best day of month</div><div class="big" id="c-best">—</div><div class="note" id="c-best-n"></div></div>
+        <div class="card"><div class="lab">Worst day of month</div><div class="big" id="c-worst">—</div><div class="note" id="c-worst-n"></div></div>
+        <div class="card"><div class="lab" id="c-your-l">Your day</div><div class="big" id="c-your">—</div><div class="note" id="c-your-n"></div></div>
+        <div class="card"><div class="lab">Best schedule overall</div><div class="big small" id="c-top">—</div><div class="note" id="c-top-n"></div></div>
+      </div>
+      <p id="sum-text" class="lede"></p>
+    </section>
+
+    <nav class="tabs" id="tabs" hidden>
+      <button data-tab="day" class="on">Best day</button>
+      <button data-tab="freq">Frequency &amp; weekday</button>
+      <button data-tab="rank">Ticker ranking</button>
+      <button data-tab="report">Schedule report</button>
+      <button data-tab="roivirr">ROI vs IRR</button>
+      <button data-tab="method">Method</button>
+      <button data-tab="dl">Download</button>
+    </nav>
+
+    <section class="panel tab" id="tab-day" hidden>
+      <div class="row-between"><h2>Which day of the month did best?</h2><div class="seg" id="day-window"></div></div>
+      <p class="muted">Extra annual return (IRR) of buying on each day, compared with the average of all schedules tested, averaged over every rolling window and all selected tickers. A day missing from a month (e.g. the 31st) uses that month's last trading day.</p>
+      <div class="chart"><canvas id="ch-day"></canvas></div>
+      <p class="legend"><i style="background:var(--good)"></i>Above average <i style="background:var(--muted-bar)"></i>Below average <i style="background:var(--yours)"></i>Your day</p>
+      <h3>Per ticker</h3>
+      <div class="scroll"><table id="t-heat" class="heat"></table></div>
+      <h3>All days</h3>
+      <div class="scroll"><table id="t-days"></table></div>
+    </section>
+
+    <section class="panel tab" id="tab-freq" hidden>
+      <div class="row-between"><h2>How often, and which weekday?</h2><div class="seg" id="freq-window"></div></div>
+      <div class="grid2">
+        <div><h3>By frequency</h3><div class="scroll"><table id="t-freq"></table></div></div>
+        <div><h3>Weekday (weekly and every 2 weeks)</h3><div class="chart sm"><canvas id="ch-week"></canvas></div></div>
+      </div>
+      <h3>Every schedule, ranked</h3>
+      <div class="scroll tall"><table id="t-sched"></table></div>
+    </section>
+
+    <section class="panel tab" id="tab-rank" hidden>
+      <div class="row-between"><h2>Ticker ranking by ROI</h2>
+        <label class="inline-label">Schedule <select id="rank-sched"></select></label></div>
+      <div class="seg" id="rank-period"></div>
+      <p class="muted" id="rank-note"></p>
+      <div class="scroll"><table id="t-rank"></table></div>
+      <div class="chart sm"><canvas id="ch-rank"></canvas></div>
+      <div class="row-between"><h3>Across every start date</h3><div class="seg" id="rank-window"></div></div>
+      <p class="muted">Median and worst outcome over all rolling windows of that length, for the schedule above.</p>
+      <div class="scroll"><table id="t-rank-roll"></table></div>
+    </section>
+
+    <section class="panel tab" id="tab-report" hidden>
+      <h2>Schedule report</h2>
+      <div class="report-controls">
+        <label>Schedule <select id="rep-sched"></select></label>
+        <label>From <input type="date" id="rep-from"></label>
+        <label>To <input type="date" id="rep-to"></label>
+        <button id="rep-run" class="primary">Show report</button>
+      </div>
+      <div class="cards" id="rep-cards"></div>
+      <div class="scroll"><table id="t-rep"></table></div>
+      <div class="row-between"><h3>All tickers combined</h3><label class="check"><input type="checkbox" id="rep-log" checked> Log scale</label></div>
+      <div class="chart"><canvas id="ch-rep"></canvas></div>
+      <h3>Annual ROI % <span class="muted">(end-of-year value vs money invested so far)</span></h3>
+      <div class="scroll"><table id="t-annual" class="heat"></table></div>
+    </section>
+
+    <section class="panel tab" id="tab-roivirr" hidden>
+      <div class="row-between"><h2>One window: ROI vs annual return</h2><div class="seg" id="rv-period"></div></div>
+      <p class="muted">A single backtest window can crown a different "best day" depending on its start and end date. <b>ROI ignores how long each dollar was invested.</b> A buy early in the month keeps money in the market about 3 weeks longer each month, and ROI counts that as if it were better timing. Annual return (IRR) corrects for it. Lower rank is better.</p>
+      <div class="chart"><canvas id="ch-rv"></canvas></div>
+    </section>
+
+    <section class="panel tab prose" id="tab-method" hidden>
+      <h2>Method</h2>
+      <p><b>Prices.</b> Daily closes adjusted for dividends and splits, from Yahoo Finance. A GitHub workflow downloads them once a day after the US market close and rebuilds this page.</p>
+      <p><b>Schedules.</b> Every schedule invests the same amount per year.</p>
+      <ul>
+        <li><i>Monthly day D</i>: the first trading day on or after D in that month. If there is none, or the month is shorter, the month's last trading day.</li>
+        <li><i>Split-month</i> (e.g. 3+23): the monthly amount split evenly across those days.</li>
+        <li><i>Weekly / every 2 weeks</i>: that weekday, or the next trading day if the market is closed. Every-2-weeks is tested on both alternating weeks and averaged in the summaries.</li>
+        <li><i>Daily</i>: every trading day.</li>
+      </ul>
+      <p><b>Metrics.</b></p>
+      <ul>
+        <li><i>ROI</i> = (value − invested) ÷ invested.</li>
+        <li><i>Annual return (IRR)</i> = the money-weighted yearly rate that accounts for when each buy happened. Use it to compare days and frequencies.</li>
+        <li><i>Worst underwater</i> = the lowest the account fell below the money put in so far (after the first 6 buys).</li>
+        <li><i>Edge vs average</i> = a schedule's annual return minus the average of all schedules tested on the same ticker and window. This removes the market's own ups and downs from the comparison.</li>
+      </ul>
+      <p><b>Rolling windows</b> start every N days across each ticker's history, so window end dates fall on every part of the month and one lucky buy (say, near the March 2009 bottom) can't decide the result.</p>
+      <p><b>Not included:</b> taxes, fees, slippage, intraday prices. Leveraged ETFs can lose most of their value in long bear markets. Calendar patterns such as the turn-of-the-month effect are historical tendencies and may not continue. This is a research tool, not financial advice.</p>
+    </section>
+
+    <section class="panel tab" id="tab-dl" hidden>
+      <h2>Download results (CSV)</h2>
+      <div id="dl" class="dl"></div>
+    </section>
+  </main>
+</div>
+<footer class="muted">Prices: Yahoo Finance, adjusted for dividends and splits. Research tool, not financial advice. <a href="https://github.com/githubrudramani/DCA_backtest">Source on GitHub</a></footer>
+</body>
+</html>

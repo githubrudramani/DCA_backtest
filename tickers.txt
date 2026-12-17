@@ -1,0 +1,11 @@
+# Tickers for the website (Yahoo Finance symbols), one per line or comma-separated.
+# Edit this file on GitHub and commit: the site rebuilds with the new list in a few minutes.
+SPMO
+XLK
+TQQQ
+TECL
+USD
+QLD
+ROM
+SPXL
+SPY

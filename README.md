@@ -1,32 +1,51 @@
 # DCA Backtester
 
-Find the best **day of the month**, **weekday** and **frequency** for dollar-cost averaging, and rank any set of
-tickers by ROI, over any time windows.
+**Website: https://githubrudramani.github.io/DCA_backtest/**
 
-The web app downloads **fresh prices from Yahoo Finance every time you open it**, up to the latest close.
+Find the best **day of the month**, **weekday** and **frequency** for dollar-cost averaging, and rank tickers by ROI,
+over any time windows. Everything runs in your browser; change any option and press **Run backtest**.
 
-## What it tests
+## How it updates
+
+A GitHub Actions workflow ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)) runs **once a day on
+weekdays after the US market close**. It downloads the latest daily prices from Yahoo Finance in a single request,
+runs the tests and republishes the site. One download a day keeps well clear of Yahoo's rate limits. If Yahoo fails
+for a ticker, the site keeps that ticker's last good prices and shows a ⚠ next to it.
+
+It also rebuilds whenever you push a change, and you can run it any time from the **Actions** tab → **Update prices
+and deploy site** → **Run workflow**.
+
+## Add or remove tickers
+
+Edit [`tickers.txt`](tickers.txt) on GitHub (pencil icon), one Yahoo symbol per line (`QQQ`, `VOO`, `BTC-USD` …), and
+commit. The site rebuilds with the new list in a few minutes.
+
+## One-time setup
+
+1. **Settings → Pages**: under "Build and deployment", set **Source** to **GitHub Actions**.
+2. **Actions** tab: open **Update prices and deploy site** and click **Run workflow** (or re-run the first run, which
+   fails if it started before Pages was turned on).
+
+## What you can choose on the site
 
 | | |
 |---|---|
-| **Tickers** | Any Yahoo Finance symbols (`SPY, QQQ, TQQQ, BTC-USD, VTI` …) |
-| **Monthly days** | Any of days 1–31. A day missing from a month (e.g. the 31st) uses that month's last trading day |
-| **Split-month** | e.g. `3+23` or `1+15`: the monthly amount split across several days |
-| **Weekly / every 2 weeks** | Each weekday, Mon–Fri. Every-2-weeks is tested on both alternating weeks |
+| **Tickers** | Any of the tickers in `tickers.txt` |
+| **Amount** | $ per month, and your current day of the month |
+| **Monthly days** | Any of days 1–31 (`1-31`, `3,23`, `1-5,20-25`). A day missing from a month uses its last trading day |
+| **Split-month** | e.g. `3+23; 1+15`: the monthly amount split across several days |
+| **Weekly / every 2 weeks** | Any weekdays. Every-2-weeks is tested on both alternating weeks |
 | **Daily** | Every trading day |
 | **Trailing periods** | Last 1, 2, 3, 5, 7, 10, 15, 20 years, the full history, or from any date |
-| **Rolling windows** | e.g. every 2, 3, 5 and 10-year window, a new one starting every 14 days |
+| **Rolling windows** | e.g. every 2, 3, 5 and 10-year window, a new one starting every N days |
 
-Every schedule invests the **same amount per year** (e.g. $100/month = $1,200/year), so frequencies compare fairly.
+Every schedule invests the **same amount per year**, so frequencies compare fairly.
 
-### Outputs
-- Best and worst day of the month, where your day ranks, and the best schedule overall
-- A day-of-month chart and a per-ticker heatmap
-- Every schedule ranked, plus frequency and weekday comparisons
-- Ticker ranking by ROI for any schedule and period, plus median and worst outcomes across all start dates
-- A classic report (buys, invested, value, profit, ROI, IRR, average cost, annual ROI table) for any schedule and dates
-- A "one window: ROI vs IRR" view showing why a single backtest can crown the wrong day
-- CSV downloads of everything
+**Results:** best and worst day, where your day ranks, and the best schedule overall; a day-of-month chart and
+per-ticker heatmap; every schedule ranked; frequency and weekday comparisons; ticker ranking by ROI for any schedule
+and period, with median and worst outcomes across all start dates; a classic report (buys, invested, value, profit,
+ROI, annual return, average cost, worst underwater, annual ROI table, portfolio chart); the "ROI vs IRR" view; and
+CSV downloads. Settings are remembered in your browser.
 
 ## Why rolling windows and IRR
 
@@ -38,56 +57,36 @@ Every schedule invests the **same amount per year** (e.g. $100/month = $1,200/ye
 - **Edge vs average** = a schedule's annual return minus the average of all schedules tested on the same ticker and
   window. This removes the market's own ups and downs from the comparison.
 
-## Run the web app
+## Command line (optional)
+
+The same engine in Python, for your own computer:
 
 ```bash
 pip install -r requirements.txt
-streamlit run app.py
-```
-
-Then open the URL it prints (usually http://localhost:8501). Change settings in the sidebar and press **Run backtest**.
-**Refresh prices** downloads the latest data again without reopening.
-
-To use local CSV files (`<TICKER>.csv` with columns `Date, Close`) instead of Yahoo:
-
-```bash
-DCA_PRICES_DIR=/path/to/prices streamlit run app.py
-```
-
-## Put it online (free, Streamlit Community Cloud)
-
-1. Go to <https://share.streamlit.io> and sign in with GitHub.
-2. Create a new app from a GitHub repo: repository `githubrudramani/DCA_backtest`, branch `main`, main file `app.py`.
-3. Deploy. You get a link to open from any device. Each time it's opened, it downloads the latest prices.
-
-Free apps go to sleep when unused for a while. Opening the link wakes it up, which takes a moment.
-
-## Command line
-
-```bash
-python cli.py                                        # default 9 tickers, all schedules, latest prices
+python cli.py                                        # tickers.txt defaults, all schedules, latest prices
 python cli.py --tickers SPY,QQQ,VOO --start 2010-01-01
 python cli.py --days 1-31 --multi "3+23; 1+15" --weekly Mon,Fri --no-daily
-python cli.py --trailing 2,3,5,10,full --rolling 2,3,5,10 --step 14 --your-day 3
 python cli.py --report "Monthly day 23" --report-start 2000-03-03   # classic table + annual ROI
-python cli.py --save-prices prices/          # download once and keep a copy
-python cli.py --prices-dir prices/           # run offline from saved CSVs
+python cli.py --save-prices prices/  ;  python cli.py --prices-dir prices/   # download once, then offline
 ```
 
-Results are written as CSVs to `results/`. Run `python cli.py --help` for all options.
+To preview the website locally: `python scripts/build_data.py`, then `cd site && python -m http.server` and open
+http://localhost:8000.
 
 ## Project layout
 
 ```
-app.py            Streamlit web app
-cli.py            command-line version
-dca/engine.py     schedules, vectorised backtest, IRR, rolling/trailing studies, reports
-dca/data.py       Yahoo Finance download, CSV load/save, input parsing
-tests/            pytest unit tests (python -m pytest)
+site/                  the website (index.html, app.js, engine.js, worker.js, style.css, vendor/chart.umd.js)
+scripts/build_data.py  downloads prices once and writes site/data/*.json
+tickers.txt            the tickers the website offers
+dca/                   Python engine (same maths as site/engine.js) and data loading
+cli.py                 command-line version
+tests/                 unit tests, including a check that the website and Python engines agree
 ```
 
 ## Caveats
 
-Uses closing prices adjusted for dividends and splits. No taxes, fees or slippage. Leveraged ETFs can lose most of
-their value in long bear markets, and their history is mostly one strong bull market. Calendar patterns such as the
+Closing prices adjusted for dividends and splits. No taxes, fees or slippage. Leveraged ETFs can lose most of their
+value in long bear markets, and their history is mostly one strong bull market. Calendar patterns such as the
 turn-of-the-month effect are historical tendencies and may not continue. This is a research tool, not financial advice.
+Chart.js is bundled under its MIT licence (`site/vendor/CHART_JS_LICENSE.md`).

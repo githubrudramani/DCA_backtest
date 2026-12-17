@@ -1,0 +1,74 @@
+name: Update prices and deploy site
+
+on:
+  schedule:
+    - cron: "37 22 * * 1-5"   # weekdays 22:37 UTC, after the US market close (5:37 pm New York in winter)
+  workflow_dispatch: {}       # "Run workflow" button
+  push:
+    branches: [main]          # editing tickers.txt (or anything else) rebuilds the site
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: pip install -r requirements.txt pytest
+      - name: Tests (the site only deploys if these pass)
+        run: python -m pytest -q
+
+      # The last good download is kept in the Actions cache, so a temporary Yahoo
+      # failure keeps yesterday's prices for that ticker instead of dropping it.
+      - name: Restore last good prices
+        uses: actions/cache/restore@v4
+        with:
+          path: prices_cache
+          key: prices-${{ github.run_id }}
+          restore-keys: prices-
+      - name: Download prices (once) and build site data
+        run: python scripts/build_data.py
+      - name: Save prices
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: prices_cache
+          key: prices-${{ github.run_id }}
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
+    steps:
+      - name: Let the artifact settle
+        run: sleep 20
+      - id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true      # GitHub's artifact API sometimes lags: wait and try once more
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 90
+      - id: retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
